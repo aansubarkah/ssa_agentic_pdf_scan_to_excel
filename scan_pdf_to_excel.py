@@ -229,3 +229,110 @@ def create_desktop_shortcut(script_path, desktop_dir=None):
         return lnk_path
     except Exception:
         return bat_path
+
+
+class App(tk.Tk):
+    def __init__(self):
+        super().__init__()
+        self.title("PDF Scan ke Excel (OpenCode Go)")
+        self.geometry("640x360")
+        self.resizable(False, False)
+        self.pdf_path = None
+
+        try:
+            create_desktop_shortcut(os.path.abspath(__file__))
+        except Exception:
+            pass
+
+        pad = {"padx": 10, "pady": 4}
+
+        tk.Label(self, text="API Key OpenCode Go:").grid(row=0, column=0, sticky="w", **pad)
+        self.api_var = tk.StringVar(value=load_api_key())
+        ttk.Entry(self, textvariable=self.api_var, width=50).grid(row=0, column=1, **pad)
+        ttk.Button(self, text="Simpan Key", command=self.save_key).grid(row=0, column=2, **pad)
+
+        ttk.Button(self, text="Pilih PDF Scan...", command=self.choose_pdf).grid(row=1, column=0, sticky="w", **pad)
+        self.pdf_label = tk.Label(self, text="Belum ada PDF dipilih", wraplength=460)
+        self.pdf_label.grid(row=1, column=1, columnspan=2, sticky="w", **pad)
+
+        tk.Label(self, text="Kolom (pisah koma):").grid(row=2, column=0, sticky="w", **pad)
+        self.col_var = tk.StringVar(value="Tanggal, Deskripsi, Jumlah, Total")
+        ttk.Entry(self, textvariable=self.col_var, width=50).grid(row=2, column=1, columnspan=2, sticky="w", **pad)
+
+        self.process_btn = ttk.Button(self, text="Proses", command=self.process)
+        self.process_btn.grid(row=3, column=1, sticky="w", **pad)
+
+        self.progress = ttk.Progressbar(self, length=500, maximum=100)
+        self.progress.grid(row=4, column=0, columnspan=3, **pad)
+        self.status_var = tk.StringVar(value="Siap.")
+        tk.Label(self, textvariable=self.status_var).grid(row=5, column=0, columnspan=3, sticky="w", **pad)
+
+    def save_key(self):
+        key = self.api_var.get().strip()
+        if key:
+            save_api_key(key)
+            messagebox.showinfo("Tersimpan", "API key disimpan. Tidak perlu diisi ulang.")
+        else:
+            messagebox.showwarning("Kosong", "API key kosong.")
+
+    def choose_pdf(self):
+        path = filedialog.askopenfilename(filetypes=[("PDF files", "*.pdf")])
+        if path:
+            self.pdf_path = path
+            self.pdf_label.config(text=path)
+
+    def process(self):
+        api_key = self.api_var.get().strip()
+        if not api_key:
+            messagebox.showwarning("API Key", "Masukkan API key terlebih dahulu.")
+            return
+        if not self.pdf_path:
+            messagebox.showwarning("PDF", "Pilih file PDF terlebih dahulu.")
+            return
+        columns = [c.strip() for c in self.col_var.get().split(",") if c.strip()]
+        if not columns:
+            messagebox.showwarning("Kolom", "Tulis daftar kolom terlebih dahulu.")
+            return
+        self.process_btn.config(state="disabled")
+        self.progress["value"] = 0
+        t = threading.Thread(target=self._worker, args=(api_key, self.pdf_path, columns), daemon=True)
+        t.start()
+
+    def _worker(self, api_key, pdf_path, columns):
+        tmp_dir = os.path.join(os.path.dirname(os.path.abspath(pdf_path)), "_scan_tmp")
+        try:
+            result = run_pipeline(
+                api_key, pdf_path, columns, tmp_dir,
+                on_progress=self._progress,
+            )
+        except Exception as exc:
+            self.after(0, lambda: self._finish_error(str(exc)))
+            return
+        self.after(0, lambda: self._finish(result))
+
+    def _progress(self, message, fraction):
+        self.after(0, lambda: self._set_progress(message, fraction))
+
+    def _set_progress(self, message, fraction):
+        self.status_var.set(message)
+        self.progress["value"] = fraction * 100
+
+    def _finish(self, result):
+        self.process_btn.config(state="normal")
+        msg = f"Selesai. {result['row_count']} baris → {result['output_path']}"
+        if result["errors"]:
+            msg += "\n\nError:\n" + "\n".join(result["errors"])
+        messagebox.showinfo("Selesai", msg)
+
+    def _finish_error(self, error):
+        self.process_btn.config(state="normal")
+        messagebox.showerror("Gagal", error)
+
+
+def main():
+    app = App()
+    app.mainloop()
+
+
+if __name__ == "__main__":
+    main()

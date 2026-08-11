@@ -257,3 +257,8 @@ def test_create_desktop_shortcut_bat(tmp_path, monkeypatch):
     assert "pythonw" in content
     assert script in content
     assert result == str(desktop / "scan_pdf_to_excel.lnk") or result == str(bat)
+
+
+def test_app_class_exists():
+    assert hasattr(m, "App")
+    assert hasattr(m, "main")
