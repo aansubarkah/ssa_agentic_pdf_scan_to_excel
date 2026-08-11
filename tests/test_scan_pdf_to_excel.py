@@ -63,3 +63,36 @@ def test_make_batches_custom_size():
     pages = list(range(1, 12))
     batches = m.make_batches(pages, size=4)
     assert [len(b) for b in batches] == [4, 4, 3]
+
+
+def test_parse_llm_response_fenced_json():
+    content = '```json\n{"records": [{"Page": 1, "A": "x"}]}\n```'
+    assert m.parse_llm_response(content) == [{"Page": 1, "A": "x"}]
+
+
+def test_parse_llm_response_plain():
+    content = '{"records": [{"Page": 1}, {"Page": 2}]}'
+    assert len(m.parse_llm_response(content)) == 2
+
+
+def test_parse_llm_response_no_records_key():
+    content = '{"rows": [{"Page": 1, "B": "y"}]}'
+    assert m.parse_llm_response(content) == [{"Page": 1, "B": "y"}]
+
+
+def test_parse_llm_response_invalid_raises():
+    with pytest.raises(ValueError):
+        m.parse_llm_response("not json at all")
+
+
+def test_normalize_records_fills_page():
+    records = [{"A": "1"}, {"A": "2", "Page": 9}]
+    norm = m.normalize_records(records, [3, 4])
+    assert norm[0]["Page"] == 3
+    assert norm[1]["Page"] == 9
+
+
+def test_normalize_records_out_of_range():
+    records = [{"A": "1"}, {"A": "2"}, {"A": "3"}]
+    norm = m.normalize_records(records, [7])
+    assert all(r["Page"] == 7 for r in norm)

@@ -57,3 +57,37 @@ def render_pdf_to_jpegs(pdf_path, tmp_dir, dpi=DPI):
 
 def make_batches(items, size=BATCH_SIZE):
     return [items[i:i + size] for i in range(0, len(items), size)]
+
+
+def parse_llm_response(content):
+    text = content.strip()
+    if text.startswith("```"):
+        first_nl = text.find("\n")
+        if first_nl != -1:
+            text = text[first_nl + 1:]
+        if text.rstrip().endswith("```"):
+            text = text.rstrip()[:-3]
+    data = json.loads(text)
+    if isinstance(data, list):
+        return data
+    if isinstance(data, dict):
+        if "records" in data and isinstance(data["records"], list):
+            return data["records"]
+        for v in data.values():
+            if isinstance(v, list):
+                return v
+        return [data]
+    raise ValueError("Unexpected JSON structure")
+
+
+def normalize_records(records, page_numbers):
+    out = []
+    for idx, rec in enumerate(records):
+        if not isinstance(rec, dict):
+            continue
+        page = rec.get("Page")
+        if page is None:
+            page = page_numbers[idx] if idx < len(page_numbers) else page_numbers[0]
+            rec["Page"] = page
+        out.append(rec)
+    return out
