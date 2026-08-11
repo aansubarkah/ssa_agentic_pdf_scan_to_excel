@@ -204,3 +204,28 @@ def run_pipeline(api_key, pdf_path, columns, tmp_dir, on_progress=None):
         "errors": errors,
         "batch_count": len(batches),
     }
+
+
+def create_desktop_shortcut(script_path, desktop_dir=None):
+    if desktop_dir is None:
+        desktop_dir = os.path.join(str(Path.home()), "Desktop")
+    os.makedirs(desktop_dir, exist_ok=True)
+    pythonw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+    bat_path = os.path.join(desktop_dir, "scan_pdf_to_excel.bat")
+    with open(bat_path, "w", encoding="utf-8") as f:
+        f.write(f'@echo off\r\nstart "" "{pythonw}" "{os.path.abspath(script_path)}"\r\n')
+    lnk_path = os.path.join(desktop_dir, "scan_pdf_to_excel.lnk")
+    try:
+        ps = (
+            f"$ws = New-Object -ComObject WScript.Shell; "
+            f"$s = $ws.CreateShortcut('{lnk_path}'); "
+            f"$s.TargetPath = '{pythonw}'; "
+            f"$s.Arguments = '\"{os.path.abspath(script_path)}\"'; "
+            f"$s.WorkingDirectory = '{os.path.dirname(os.path.abspath(script_path))}'; "
+            f"$s.IconLocation = '{pythonw},0'; "
+            f"$s.Save()"
+        )
+        subprocess.run(["powershell", "-NoProfile", "-Command", ps], check=True, capture_output=True)
+        return lnk_path
+    except Exception:
+        return bat_path

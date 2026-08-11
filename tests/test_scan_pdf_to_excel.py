@@ -1,5 +1,7 @@
 import os
 import base64
+from pathlib import Path
+
 import pytest
 
 import openpyxl
@@ -241,3 +243,17 @@ def test_run_pipeline_continues_on_batch_error(tmp_path, monkeypatch):
     result = m.run_pipeline("sk", "x.pdf", ["A"], str(tmp_path / "tmp"))
     assert len(result["errors"]) == 1
     assert "batch failed" in result["errors"][0]
+
+
+def test_create_desktop_shortcut_bat(tmp_path, monkeypatch):
+    script = str(tmp_path / "scan_pdf_to_excel.py")
+    Path(script).write_text("", encoding="utf-8")
+    desktop = tmp_path / "Desktop"
+    desktop.mkdir()
+    result = m.create_desktop_shortcut(script, str(desktop))
+    bat = desktop / "scan_pdf_to_excel.bat"
+    assert bat.exists()
+    content = bat.read_text(encoding="utf-8")
+    assert "pythonw" in content
+    assert script in content
+    assert result == str(desktop / "scan_pdf_to_excel.lnk") or result == str(bat)
