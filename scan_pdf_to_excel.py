@@ -91,3 +91,59 @@ def normalize_records(records, page_numbers):
             rec["Page"] = page
         out.append(rec)
     return out
+
+
+def image_to_data_url(path):
+    with open(path, "rb") as f:
+        return "data:image/jpeg;base64," + base64.b64encode(f.read()).decode("ascii")
+
+
+def build_payload(batch, columns):
+    page_map = ", ".join(
+        f"Gambar index-{i} = Halaman {page}" for i, (page, _) in enumerate(batch)
+    )
+    instruction = (
+        "Baca setiap gambar halaman PDF di bawah. Ekstrak data menjadi JSON "
+        "dengan format {\"records\": [{...}]}. Tiap record HARUS memiliki key "
+        "\"Page\" (angka) berisi nomor halaman asal record. "
+        f"Label halaman: {page_map}. "
+        f"Kolom yang diminta: {', '.join(columns)}. "
+        "Gunakan nilai kosong (\"\") bila tidak ditemukan. "
+        "Kembalikan HANYA JSON murni tanpa markdown."
+    )
+    content = [{"type": "text", "text": instruction}]
+    for _, path in batch:
+        content.append({"type": "image_url", "image_url": {"url": image_to_data_url(path)}})
+    return {
+        "model": MODEL,
+        "response_format": {"type": "json_object"},
+        "messages": [
+            {"role": "system", "content": "You extract tabular data from images as JSON."},
+            {"role": "user", "content": content},
+        ],
+    }
+
+
+def call_api(api_key, batch, columns):
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+        "HTTP-Referer": "https://opencode.ai/",
+        "X-Title": "opencode",
+    }
+    page_numbers = [page for page, _ in batch]
+    for attempt in range(2):
+        payload = build_payload(batch, columns)
+        if attempt == 1:
+            payload["messages"][0]["content"] += " Output wajib HANYA JSON murni (tanpa markdown/code fence)."
+        resp = requests.post(API_URL, headers=headers, json=payload, timeout=180)
+        if resp.status_code >= 400:
+            raise RuntimeError(f"API error {resp.status_code}: {resp.text[:300]}")
+        content = resp.json()["choices"][0]["message"]["content"]
+        try:
+            records = parse_llm_response(content)
+            return normalize_records(records, page_numbers)
+        except ValueError:
+            if attempt == 1:
+                raise
+    raise ValueError("LLM response was not valid JSON")

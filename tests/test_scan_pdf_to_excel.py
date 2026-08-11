@@ -1,4 +1,5 @@
 import os
+import base64
 import pytest
 
 import scan_pdf_to_excel as m
@@ -96,3 +97,92 @@ def test_normalize_records_out_of_range():
     records = [{"A": "1"}, {"A": "2"}, {"A": "3"}]
     norm = m.normalize_records(records, [7])
     assert all(r["Page"] == 7 for r in norm)
+
+
+def test_image_to_data_url(tmp_path):
+    img = tmp_path / "x.jpg"
+    img.write_bytes(b"\xff\xd8\xff\xe0jpegdata")
+    url = m.image_to_data_url(str(img))
+    assert url.startswith("data:image/jpeg;base64,")
+    assert base64.b64decode(url.split(",", 1)[1]) == b"\xff\xd8\xff\xe0jpegdata"
+
+
+def test_build_payload_contains_images_and_columns(tmp_path):
+    img1 = tmp_path / "f1.jpg"
+    img2 = tmp_path / "f2.jpg"
+    img1.write_bytes(b"\xff\xd8\xff\xe0data")
+    img2.write_bytes(b"\xff\xd8\xff\xe0data")
+    batch = [(1, str(img1)), (2, str(img2))]
+    payload = m.build_payload(batch, ["Tanggal", "Jumlah"])
+    assert payload["model"] == m.MODEL
+    assert payload["response_format"] == {"type": "json_object"}
+    assert len(payload["messages"]) == 2
+    user_content = payload["messages"][1]["content"]
+    texts = [c for c in user_content if c["type"] == "text"]
+    images = [c for c in user_content if c["type"] == "image_url"]
+    assert len(images) == 2
+    assert "Tanggal" in texts[0]["text"]
+    assert "Halaman 1" in texts[0]["text"]
+    assert "Halaman 2" in texts[0]["text"]
+
+
+def test_call_api_success(monkeypatch, tmp_path):
+    batch = [(1, str(tmp_path / "a.jpg")), (2, str(tmp_path / "b.jpg"))]
+    for p, f in batch:
+        with open(f, "wb") as fh:
+            fh.write(b"\xff\xd8\xff\xe0data")
+
+    class FakeResp:
+        status_code = 200
+
+        def json(self):
+            return {"choices": [{"message": {"content": '{"records":[{"Page":1,"Jumlah":"10"},{"Page":2,"Jumlah":"20"}]}'}}]}
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        assert url == m.API_URL
+        assert headers["Authorization"] == "Bearer sk-123"
+        assert json["model"] == m.MODEL
+        return FakeResp()
+
+    monkeypatch.setattr(m.requests, "post", fake_post)
+    records = m.call_api("sk-123", batch, ["Jumlah"])
+    assert records == [{"Page": 1, "Jumlah": "10"}, {"Page": 2, "Jumlah": "20"}]
+
+
+def test_call_api_http_error(monkeypatch, tmp_path):
+    img = tmp_path / "a.jpg"
+    img.write_bytes(b"\xff\xd8\xff\xe0data")
+
+    class FakeResp:
+        status_code = 401
+        text = "unauthorized"
+
+    monkeypatch.setattr(m.requests, "post", lambda *a, **k: FakeResp())
+    with pytest.raises(RuntimeError):
+        m.call_api("bad", [(1, str(img))], ["X"])
+
+
+def test_call_api_retry_on_bad_json(monkeypatch, tmp_path):
+    img = tmp_path / "a.jpg"
+    img.write_bytes(b"\xff\xd8\xff\xe0data")
+    calls = []
+
+    class FakeResp:
+        status_code = 200
+
+        def __init__(self, content):
+            self._content = content
+
+        def json(self):
+            return {"choices": [{"message": {"content": self._content}}]}
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        calls.append(json)
+        if len(calls) == 1:
+            return FakeResp("not json")
+        return FakeResp('{"records":[{"Page":1,"X":"ok"}]}')
+
+    monkeypatch.setattr(m.requests, "post", fake_post)
+    records = m.call_api("sk", [(1, str(img))], ["X"])
+    assert len(calls) == 2
+    assert records == [{"Page": 1, "X": "ok"}]
