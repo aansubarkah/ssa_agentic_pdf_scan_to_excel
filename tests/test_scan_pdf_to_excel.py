@@ -48,3 +48,18 @@ def test_render_pdf_to_jpegs(tmp_path, monkeypatch):
         assert os.path.exists(path)
         assert path.endswith(".jpg")
     assert os.path.basename(jpegs[0][1]) == "page_0001.jpg"
+
+
+def test_make_batches():
+    pages = [(1, "a"), (2, "b"), (3, "c"), (4, "d"), (5, "e"), (6, "f"), (7, "g")]
+    batches = m.make_batches(pages)
+    assert len(batches) == 2
+    assert len(batches[0]) == 5
+    assert len(batches[1]) == 2
+    assert batches[1][0] == (6, "f")
+
+
+def test_make_batches_custom_size():
+    pages = list(range(1, 12))
+    batches = m.make_batches(pages, size=4)
+    assert [len(b) for b in batches] == [4, 4, 3]

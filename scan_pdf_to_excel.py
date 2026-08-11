@@ -53,3 +53,7 @@ def render_pdf_to_jpegs(pdf_path, tmp_dir, dpi=DPI):
         results.append((i, out))
     doc.close()
     return results
+
+
+def make_batches(items, size=BATCH_SIZE):
+    return [items[i:i + size] for i in range(0, len(items), size)]
