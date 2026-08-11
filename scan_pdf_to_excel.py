@@ -42,6 +42,7 @@ def ensure_pymupdf():
 
 
 def render_pdf_to_jpegs(pdf_path, tmp_dir, dpi=DPI):
+    ensure_pymupdf()
     import pymupdf
     os.makedirs(tmp_dir, exist_ok=True)
     doc = pymupdf.open(pdf_path)
