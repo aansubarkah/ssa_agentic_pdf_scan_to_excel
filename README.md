@@ -61,34 +61,68 @@ PDF scan ──▶ render halaman ──▶ LLM vision (Gemini / MiMo V2.5)
 
 | File / Folder | Keterangan |
 |---------------|------------|
+| `scan_pdf_to_excel.py` | **Script utama (satu file, siap pakai)** — GUI Python yang mengubah PDF scan → Excel via OpenCode Go API (model `mimo-v2.5`) |
+| `tests/test_scan_pdf_to_excel.py` | Test suite (pytest) untuk script utama |
+| `index.html` | Versi alternatif single-file HTML (client-side, pakai pdf.js + SheetJS) |
 | `README.md` | Dokumentasi workshop ini |
-| `.gitignore` | Exclude file sensitif — `*.pdf`, `*.jpg`, `*.png`, `*.pptx` |
-| *(ke depan)* | Script ekstraksi, prompt, dan materi workshop ditambahkan per sesi |
+| `.gitignore` | Exclude file sensitif — `*.pdf`, `*.jpg`, `*.jpeg`, `*.png`, `*.pptx`, `*.xlsx`, folder `invoices/` |
+| `docs/superpowers/specs/` | Design spec (HTML & Python GUI) |
+| `docs/superpowers/plans/` | Implementation plan script Python |
 
 > **Catatan:** dokumen contoh di folder ini (e-statement bank, scan CamScanner, foto invoice)
-> berisi **data pribadi/keuangan** dan **tidak di-commit** ke GitHub. Git-ignore (`*.pdf`,
-> `*.jpg`, `*.png`, `*.pptx`) menjaga semuanya tetap lokal di mesin peserta workshop.
+> berisi **data pribadi/keuangan** dan **tidak di-commit** ke GitHub. Git-ignore menjaga
+> semuanya tetap lokal di mesin peserta workshop.
 
 ---
 
-## Cara Pakai
+## Cara Pakai — Script Python (disarankan)
 
-> Kode & prompt lengkap akan menyusul mengikuti alur workshop (per sesi).
+Script yang Anda perlukan: **`scan_pdf_to_excel.py`** (satu file, tanpa server).
 
-- Mempersiapkan: install **OpenCode Desktop** dan siapkan akses API **Gemini** / **MiMo V2.5**
-- Input: taruh PDF scan / gambar invoice di folder proyek
-- Jalankan pipeline → dapat `output.xlsx` di folder yang sama
+1. **Persiapkan API key OpenCode Go** (https://opencode.ai)
+2. Install Python 3.x, lalu:
+   ```bash
+   pip install requests openpyxl pymupdf
+   ```
+   > `pymupdf` otomatis di-install oleh script saat pertama kali dijalankan bila belum ada.
+3. Jalankan:
+   ```bash
+   python scan_pdf_to_excel.py
+   ```
+4. Di jendela GUI:
+   - isi **API Key** (klik **Simpan Key** agar tidak perlu isi ulang di lain waktu),
+   - klik **Pilih PDF Scan...** dan pilih file PDF hasil scan,
+   - tulis **daftar kolom** yang diinginkan (pisah koma, mis. `Tanggal, Deskripsi, Jumlah, Total`),
+   - klik **Proses** — progress bar berjalan per batch halaman.
+5. Hasil: file `<nama_pdf>_output.xlsx` dibuat otomatis **di folder yang sama dengan PDF**.
+6. Shortcut `scan_pdf_to_excel` dibuat otomatis di **Desktop** saat program pertama kali dijalankan.
+
+### Cara kerja script
+
+- Tiap halaman PDF di-render jadi JPEG (~150 DPI) dan diberi **nomor halaman**.
+- Halaman dikirim ber**batch 5** sekaligus (multi-image dalam 1 request) ke
+  `https://opencode.ai/zen/go/v1/chat/completions`, model `mimo-v2.5`.
+- AI diminta mengembalikan JSON dengan key **`Page`** (nomor halaman) di tiap record —
+  menjadi **kolom wajib** pertama di Excel.
+- Semua JSON digabung menjadi 1 sheet `Output`; kolom ekstra dari AI ikut disertakan.
+
+### Menjalankan test
+
+```bash
+pip install pytest
+python -m pytest tests/ -v
+```
 
 ---
 
 ## Dependensi
 
-- [OpenCode](https://opencode.ai) — agentic coding tool (Desktop)
-- LLM vision: **Gemini** (Google AI Studio / Vertex) atau **MiMo V2.5**
-- Python 3.x — `PyMuPDF` (render PDF scan → gambar), `pandas`, `openpyxl` (Excel)
+- [OpenCode](https://opencode.ai) — agentic coding tool (Desktop) & penyedia API Go
+- LLM vision: **MiMo V2.5** (`https://opencode.ai/zen/go/v1`, model `mimo-v2.5`) atau **Gemini**
+- Python 3.x — `PyMuPDF` (render PDF scan → gambar), `requests`, `openpyxl` (Excel), `pytest` (test)
 
 ```bash
-pip install pymupdf pandas openpyxl
+pip install pymupdf requests openpyxl pytest
 ```
 
 ---

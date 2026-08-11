@@ -1,7 +1,12 @@
 *.pdf
 *.jpg
+*.jpeg
 *.png
 *.pptx
+*.xlsx
+
+invoices/
+tests/
 
 __pycache__/
 *.pyc

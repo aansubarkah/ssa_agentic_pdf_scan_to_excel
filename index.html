@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Scan → Excel · PDF Scan ke Tabel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --ink:#0e1526;
+    --panel:#182236;
+    --panel2:#1e2a42;
+    --line:#2a3854;
+    --paper:#ffffff;
+    --text:#e8ecf4;
+    --text-dim:#93a1b8;
+    --accent:#2dd4bf;
+    --accent-deep:#14b8a6;
+    --ok:#34d399;
+    --err:#f87171;
+    --warn:#fbbf24;
+    --radius:12px;
+    --mono:'IBM Plex Mono',ui-monospace,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:var(--ink)}
+  body{
+    font-family:'Inter',system-ui,sans-serif;
+    color:var(--text);
+    line-height:1.5;
+    background:
+      radial-gradient(1400px 600px at 50% -200px, #1a2a46 0%, transparent 60%),
+      var(--ink);
+    min-height:100vh;
+  }
+  button,input,textarea{font:inherit;color:inherit}
+  button{cursor:pointer}
+
+  .shell{max-width:940px;margin:0 auto;padding:28px 20px 60px}
+
+  /* ---------- Brand ---------- */
+  .brand{display:flex;align-items:center;gap:12px;margin-bottom:26px}
+  .brand-mark{
+    width:38px;height:38px;border-radius:10px;
+    background:linear-gradient(160deg,var(--accent),var(--accent-deep));
+    display:grid;place-items:center;color:#06121a;flex:0 0 auto;
+    box-shadow:0 6px 20px -6px rgba(45,212,191,.45);
+  }
+  .brand-mark svg{display:block}
+  .brand h1{
+    font-family:'Space Grotesk',sans-serif;font-weight:700;
+    font-size:1.22rem;letter-spacing:.01em;
+  }
+  .brand p{font-size:.8rem;color:var(--text-dim);margin-top:1px}
+  .brand .chip{
+    margin-left:auto;font-family:var(--mono);font-size:.68rem;
+    color:var(--accent);border:1px solid var(--line);
+    padding:4px 10px;border-radius:99px;background:var(--panel);
+    white-space:nowrap;
+  }
+
+  /* ---------- Layout ---------- */
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
+  @media (max-width:820px){.grid{grid-template-columns:1fr}}
+
+  .card{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:20px;
+  }
+  .card + .card{margin-top:20px}
+  .step-head{display:flex;align-items:baseline;gap:10px;margin-bottom:16px}
+  .step-num{
+    font-family:var(--mono);font-size:.72rem;color:var(--accent);
+    letter-spacing:.12em;
+  }
+  .step-title{font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:1rem}
+  .hint{font-size:.78rem;color:var(--text-dim);margin-top:2px}
+
+  /* ---------- Inputs ---------- */
+  label.blk{display:block;font-size:.8rem;font-weight:500;color:var(--text);margin-bottom:8px}
+  input[type=text],input[type=password],input[type=file],textarea{
+    width:100%;background:var(--panel2);border:1px solid var(--line);
+    border-radius:9px;padding:11px 12px;font-size:.9rem;color:var(--text);
+    outline:none;transition:border-color .15s, box-shadow .15s;
+  }
+  input:focus,textarea:focus{
+    border-color:var(--accent);
+    box-shadow:0 0 0 3px rgba(45,212,191,.15);
+  }
+  textarea{resize:vertical;min-height:86px;font-family:var(--mono);font-size:.82rem;line-height:1.6}
+  .field{margin-bottom:16px}
+  .seed-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .seed{
+    font-size:.72rem;color:var(--text-dim);
+    border:1px dashed var(--line);background:transparent;
+    padding:5px 10px;border-radius:99px;transition:color .15s,border-color .15s;
+  }
+  .seed:hover{color:var(--accent);border-color:var(--accent)}
+  .seed.warn{color:var(--warn);border-color:rgba(251,191,36,.4)}
+  .seed.warn:hover{color:var(--warn);border-color:var(--warn)}
+
+  /* ---------- Drop zone ---------- */
+  .drop{
+    border:1.5px dashed var(--line);border-radius:9px;
+    padding:22px 14px;text-align:center;color:var(--text-dim);
+    font-size:.84rem;transition:border-color .15s,background .15s;position:relative;
+  }
+  .drop.drag{border-color:var(--accent);background:rgba(45,212,191,.06);color:var(--text)}
+  .drop .pick{
+    color:var(--accent);text-decoration:underline;text-underline-offset:3px;
+    background:none;border:none;font-size:.84rem;
+  }
+  .drop input[type=file]{display:none}
+  .file-meta{
+    margin-top:12px;display:none;align-items:center;gap:12px;
+    background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:10px 12px;
+  }
+  .file-meta.show{display:flex}
+  .file-ico{flex:0 0 auto;color:var(--accent)}
+  .file-name{font-size:.82rem;font-weight:500;word-break:break-all}
+  .file-sub{font-family:var(--mono);font-size:.68rem;color:var(--text-dim)}
+
+  /* ---------- Proses / progress ---------- */
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:9px;
+    width:100%;border:none;border-radius:10px;
+    background:var(--accent);color:#06121a;font-weight:600;font-size:.95rem;
+    padding:13px 16px;transition:transform .08s,background .15s,box-shadow .15s,opacity .15s;
+    box-shadow:0 8px 24px -10px rgba(45,212,191,.5);
+  }
+  .btn:hover:not(:disabled){background:#5eead4}
+  .btn:active:not(:disabled){transform:translateY(1px)}
+  .btn:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
+  .btn svg{flex:0 0 auto}
+
+  .track{
+    margin-top:18px;height:10px;border-radius:99px;
+    background:var(--panel2);border:1px solid var(--line);overflow:hidden;
+  }
+  .bar{
+    height:100%;width:0%;border-radius:99px;
+    background:linear-gradient(90deg,var(--accent-deep),var(--accent));
+    transition:width .35s ease;
+  }
+  .prog-line{
+    display:flex;justify-content:space-between;margin-top:9px;
+    font-family:var(--mono);font-size:.72rem;color:var(--text-dim);
+  }
+  .prog-line .pct{color:var(--accent);font-weight:500}
+
+  .status{
+    margin-top:12px;font-family:var(--mono);font-size:.78rem;color:var(--text-dim);
+    min-height:1.4em;word-break:break-word;
+  }
+  .status.err{color:var(--err)}
+  .status.ok{color:var(--ok)}
+
+  /* ---------- Halaman stack ---------- */
+  .stack{
+    margin-top:18px;display:flex;flex-direction:column;gap:8px;
+    border-top:1px solid var(--line);padding-top:16px;
+  }
+  .stack-title{
+    font-family:'Space Grotesk',sans-serif;font-size:.78rem;font-weight:500;
+    color:var(--text-dim);letter-spacing:.04em;
+  }
+  .doc-card{
+    display:flex;align-items:center;gap:12px;
+    background:var(--panel2);border:1px solid var(--line);border-radius:9px;
+    padding:10px 12px;animation:fadeup .25s ease both;
+  }
+  @keyframes fadeup{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  .doc-card .page{
+    flex:0 0 auto;font-family:var(--mono);font-size:.7rem;color:#06121a;
+    background:var(--accent);border-radius:6px;padding:3px 7px;font-weight:500;
+  }
+  .doc-card .meta{
+    flex:1;min-width:0;display:flex;flex-direction:column;
+  }
+  .doc-card .meta .t{font-size:.8rem;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .doc-card .meta .d{font-family:var(--mono);font-size:.68rem;color:var(--text-dim)}
+  .doc-card .st{
+    flex:0 0 auto;font-family:var(--mono);font-size:.7rem;display:inline-flex;align-items:center;gap:6px;
+    padding:4px 9px;border-radius:99px;border:1px solid var(--line);color:var(--text-dim);
+  }
+  .doc-card .st .dot{width:7px;height:7px;border-radius:50%;background:currentColor;animation:pulse 1s infinite}
+  @keyframes pulse{50%{opacity:.25}}
+  .doc-card .st.load{color:var(--warn);border-color:rgba(251,191,36,.4)}
+  .doc-card .st.ok{color:var(--ok);border-color:rgba(52,211,153,.4)}
+  .doc-card .st.err{color:var(--err);border-color:rgba(248,113,113,.4)}
+  .doc-card .retry{
+    flex:0 0 auto;font-size:.7rem;color:var(--warn);background:none;border:1px solid rgba(251,191,36,.4);
+    padding:4px 9px;border-radius:99px;
+  }
+  .doc-card .retry:hover{background:rgba(251,191,36,.1)}
+  .doc-card .retry:disabled{opacity:.4;cursor:not-allowed}
+
+  /* ---------- Download ---------- */
+  .dl{
+    display:none;margin-top:16px;align-items:center;gap:10px;width:100%;
+    background:var(--ok);color:#06121a;font-weight:600;font-size:.95rem;
+    border:none;border-radius:10px;padding:13px 16px;
+    transition:background .15s,transform .08s;box-shadow:0 8px 24px -10px rgba(52,211,153,.5);
+  }
+  .dl.show{display:inline-flex}
+  .dl:hover{background:#6ee7b7}
+  .dl:active{transform:translateY(1px)}
+  .dl svg{flex:0 0 auto}
+
+  footer{
+    margin-top:30px;font-size:.72rem;color:#5a6a85;text-align:center;line-height:1.6;
+  }
+  footer code{font-family:var(--mono);color:#7f8ea8}
+
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  @media (prefers-reduced-motion:reduce){
+    *{animation:none!important;transition:none!important}
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <header class="brand">
+    <div class="brand-mark" aria-hidden="true">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+        <path d="M14 2v6h6"/>
+        <path d="M8 13h8M8 17h5"/>
+      </svg>
+    </div>
+    <div>
+      <h1>Scan&nbsp;→&nbsp;Excel</h1>
+      <p>Konversi PDF scan jadi tabel Excel dengan MiMo V2.5</p>
+    </div>
+    <div class="chip">OpenCode Go · mimo-v2.5</div>
+  </header>
+
+  <main class="grid">
+
+    <!-- ============ Kolom kiri: input ============ -->
+    <div class="col">
+
+      <section class="card">
+        <div class="step-head">
+          <span class="step-num">01</span>
+          <span class="step-title">Kunci API &amp; Dokumen</span>
+        </div>
+
+        <div class="field">
+          <label class="blk" for="api-key">API Key OpenCode Go</label>
+          <div class="hint">Dari <span style="font-family:var(--mono)">opencode.ai</span>. Disimpan di sesi browser ini saja.</div>
+          <div style="margin-top:6px">
+            <input type="password" id="api-key" name="api-key" placeholder="sk-…" autocomplete="off" spellcheck="false">
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="blk" for="pdf-file">File PDF hasil scan</label>
+          <div class="drop" id="drop">
+            <button type="button" class="pick" id="pick">Pilih file PDF</button>
+            &nbsp;atau&nbsp; seret ke sini
+            <input type="file" id="pdf-file" name="pdf-file" accept="application/pdf,.pdf">
+          </div>
+          <div class="file-meta" id="file-meta">
+            <span class="file-ico" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+            </span>
+            <div>
+              <div class="file-name" id="file-name">—</div>
+              <div class="file-sub" id="file-sub">—</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="step-head">
+          <span class="step-num">02</span>
+          <span class="step-title">Kolom Keluaran</span>
+        </div>
+        <div class="hint" style="margin-bottom:8px">Pisahkan dengan koma, urutan sesuai yang kamu mau.</div>
+        <textarea id="columns" placeholder="Tanggal, Deskripsi, Referensi, Debit, Kredit, Saldo"></textarea>
+        <div class="seed-row">
+          <button type="button" class="seed" data-seed="Tanggal, Deskripsi, Referensi, Debit, Kredit, Saldo">eStatement bank</button>
+          <button type="button" class="seed" data-seed="No. Invoice, Tanggal, Mitra, Keterangan, Jumlah">Invoice / nota</button>
+          <button type="button" class="seed warn" data-seed="">Kosongkan</button>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- ============ Kolom kanan: proses & hasil ============ -->
+    <div class="col">
+
+      <section class="card">
+        <div class="step-head">
+          <span class="step-num">03</span>
+          <span class="step-title">Proses &amp; Export</span>
+        </div>
+
+        <button type="button" class="btn" id="run" disabled>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3l14 9-14 9V3z" fill="currentColor" stroke="none"/></svg>
+          Mulai Proses
+        </button>
+
+        <div class="track" id="track"><div class="bar" id="bar"></div></div>
+        <div class="prog-line">
+          <span id="prog-label">Belum dimulai</span>
+          <span class="pct" id="prog-pct">0%</span>
+        </div>
+        <div class="status" id="status"></div>
+
+        <div class="stack" id="stack" hidden>
+          <div class="stack-title">Log halaman</div>
+          <div id="cards"></div>
+        </div>
+
+        <button type="button" class="dl" id="dl">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
+          Unduh Excel
+        </button>
+      </section>
+
+    </div>
+
+  </main>
+
+  <footer>
+    Proses berjalan di browser kamu — isi PDF dikirim <em>hanya</em> ke <code>opencode.ai</code> untuk dibaca model.<br>
+    API key tidak pernah disimpan permanen. Butuh server lokal? Jalankan <code>python -m http.server</code> lalu buka file ini via <code>http://localhost:8000</code>.
+  </footer>
+
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var $ = function(sel){ return document.querySelector(sel); };
+
+  pdfjsLib.GlobalWorkerOptions.workerSrc =
+    "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+  var API_URL = "https://opencode.ai/zen/go/v1/chat/completions";
+  var MODEL   = "mimo-v2.5";
+
+  var els = {
+    apiKey:  $("#api-key"),
+    pick:    $("#pick"),
+    drop:    $("#drop"),
+    file:    $("#pdf-file"),
+    fmeta:   $("#file-meta"),
+    fname:   $("#file-name"),
+    fsub:    $("#file-sub"),
+    columns: $("#columns"),
+    run:     $("#run"),
+    bar:     $("#bar"),
+    progLabel: $("#prog-label"),
+    progPct: $("#prog-pct"),
+    status:  $("#status"),
+    stack:   $("#stack"),
+    cards:   $("#cards"),
+    dl:      $("#dl")
+  };
+
+  var state = {
+    fileBytes: null,
+    fileName:  "",
+    numPages:  0,
+    columns:   [],
+    rows:      [],
+    pages:     [],   // {num, jpeg, status, records, error}
+    busy:      false
+  };
+
+  // ---------- Persiapan file & kolom ----------
+
+  function setFile(file){
+    if(!file) return;
+    var reader = new FileReader();
+    reader.onload = function(){
+      state.fileBytes = new Uint8Array(reader.result);
+      state.fileName  = file.name;
+      els.fname.textContent = file.name;
+      els.fmeta.classList.add("show");
+      els.fsub.textContent = Math.ceil(file.size/1024) + " KB · menunggu render…";
+      state.numPages = 0;
+      refreshRun();
+    };
+    reader.onerror = function(){
+      els.fsub.textContent = "Gagal membaca file.";
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
+  els.pick.addEventListener("click", function(){ els.file.click(); });
+  els.file.addEventListener("change", function(){ setFile(els.file.files[0]); });
+  ["dragenter","dragover"].forEach(function(ev){
+    els.drop.addEventListener(ev, function(e){
+      e.preventDefault(); els.drop.classList.add("drag");
+    });
+  });
+  ["dragleave","drop"].forEach(function(ev){
+    els.drop.addEventListener(ev, function(e){
+      e.preventDefault(); els.drop.classList.remove("drag");
+    });
+  });
+  els.drop.addEventListener("drop", function(e){
+    var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if(f && f.type === "application/pdf") setFile(f);
+  });
+
+  function parseColumns(){
+    var v = (els.columns.value || "").split(",")
+      .map(function(s){ return s.trim(); })
+      .filter(Boolean);
+    return v;
+  }
+
+  els.columns.addEventListener("input", refreshRun);
+  document.querySelectorAll(".seed").forEach(function(b){
+    b.addEventListener("click", function(){
+      els.columns.value = b.dataset.seed || "";
+      refreshRun();
+    });
+  });
+
+  function hasKey(){ return (els.apiKey.value || "").trim().length > 0; }
+  function refreshRun(){
+    els.run.disabled = !(hasKey() && state.fileBytes && parseColumns().length) || state.busy;
+  }
+  els.apiKey.addEventListener("input", refreshRun);
+
+  // ---------- PDF -> JPEG ----------
+
+  function computeScale(vp){
+    var target = 2000;
+    var scale = target / Math.max(vp.width, vp.height);
+    return Math.max(0.6, Math.min(2.6, scale));
+  }
+
+  function renderPageToJpeg(doc, num){
+    return doc.getPage(num).then(function(page){
+      var vp = page.getViewport({ scale: computeScale(page.getViewport({scale:1})) });
+      var canvas = document.createElement("canvas");
+      canvas.width  = Math.floor(vp.width);
+      canvas.height = Math.floor(vp.height);
+      var ctx = canvas.getContext("2d");
+      return page.render({ canvasContext: ctx, viewport: vp }).promise.then(function(){
+        return canvas.toDataURL("image/jpeg", 0.82);
+      });
+    });
+  }
+
+  // ---------- Prompt & API ----------
+
+  function systemPrompt(){
+    return [
+      "Kamu adalah ekstraktor data dari gambar dokumen scan (bank statement, invoice,",
+      "nota, laporan). Baca gambar dengan teliti, tetap setia pada isi dokumen,",
+      "jangan menambah atau menebak data yang tidak terlihat.",
+      "Tanggal diformat YYYY-MM-DD jika jelas. Angka tetap bisa berupa teks seperti tertulis",
+      "misal 'Rp1.250.000' atau '1,250,000'.",
+      "Jika satu halaman berisi tabel, ekstrak SEMUA baris datanya.",
+      "Jika tidak ada data tabel sama sekali, kembalikan objek kosong: {\"records\":[]}.",
+      "Seluruh respons HARUS berupa JSON murni, tanpa teks lain, tanpa markdown fence."
+    ].join(" ");
+  }
+
+  function userPrompt(cols){
+    return [
+      "Halaman " + "PDF scan" + ". Ekstrak data tabulernya.",
+      "KOLOM YANG DIMINTA (gunakan persis nama ini sebagai kunci JSON):",
+      cols.map(function(c,i){ return "  " + (i+1) + ". \"" + c + "\""; }).join("\n"),
+      "",
+      "Kembalikan JSON hanya dengan satu kunci:",
+      "  { \"records\": [ { <objek per baris> }, ... ] }",
+      "Key di tiap objek boleh mencakup SEMUA kolom yang diminta di atas,",
+      "isi dengan string kosong bila nilainya tidak ada. Jangan tambahkan key lain.",
+      "Jangan sertakan fence markdown ```, hanya JSON mentah."
+    ].join("\n");
+  }
+
+  function callModel(jpeg){
+    var cols = state.columns;
+    var body = {
+      model: MODEL,
+      response_format: { type: "json_object" },
+      temperature: 0.1,
+      messages: [
+        { role: "system", content: systemPrompt() },
+        { role: "user", content: [
+          { type: "text", text: userPrompt(cols) },
+          { type: "image_url", image_url: { url: jpeg } }
+        ]}
+      ]
+    };
+    return fetch(API_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + els.apiKey.value.trim(),
+        "HTTP-Referer": "https://opencode.ai/",
+        "X-Title": "opencode"
+      },
+      body: JSON.stringify(body)
+    }).then(function(res){
+      if(!res.ok){
+        return res.text().then(function(t){
+          throw new Error("HTTP " + res.status + " — " + t.slice(0,180));
+        });
+      }
+      return res.json();
+    }).then(function(data){
+      var content = data && data.choices && data.choices[0] &&
+                    data.choices[0].message && data.choices[0].message.content;
+      if(!content || typeof content !== "string") throw new Error("Respons kosong dari model.");
+      return content;
+    });
+  }
+
+  function extractJson(text){
+    var s = String(text).trim().replace(/^```(?:json)?/i,"").replace(/```$/,"").trim();
+    try { return JSON.parse(s); } catch(e){}
+    var i = s.indexOf("{"), j = s.lastIndexOf("}");
+    if(i >= 0 && j > i){
+      try { return JSON.parse(s.slice(i, j+1)); } catch(e2){}
+    }
+    throw new Error("Model tidak mengembalikan JSON valid.");
+  }
+
+  function recordsFromJson(parsed){
+    if(Array.isArray(parsed)) return parsed;
+    if(parsed && typeof parsed === "object"){
+      var cands = [parsed.records, parsed.data, parsed.rows, parsed.items, parsed.results];
+      for(var k = 0; k < cands.length; k++){
+        if(Array.isArray(cands[k])) return cands[k];
+      }
+      return [parsed];
+    }
+    return [];
+  }
+
+  function normalizeRecords(recs, pageNum){
+    var out = [];
+    recs.forEach(function(r){
+      if(r && typeof r === "object" && !Array.isArray(r)){
+        var row = {};
+        state.columns.forEach(function(c){ row[c] = (r[c] != null) ? String(r[c]) : ""; });
+        row.Page = pageNum;
+        out.push(row);
+      }
+    });
+    return out;
+  }
+
+  // ---------- Logic utama ----------
+
+  function setStatus(msg, cls){
+    els.status.textContent = msg;
+    els.status.classList.toggle("err", cls === "err");
+    els.status.classList.toggle("ok", cls === "ok");
+  }
+
+  function setProgress(done, total, label){
+    var pct = total > 0 ? Math.round(done/total*100) : 0;
+    els.bar.style.width = pct + "%";
+    els.progPct.textContent = pct + "%";
+    els.progLabel.textContent = label || (done + "/" + total);
+  }
+
+  function makeCard(p){
+    var card = document.createElement("div");
+    card.className = "doc-card";
+    card.dataset.page = p.num;
+
+    var page = document.createElement("span");
+    page.className = "page"; page.textContent = "H" + p.num;
+
+    var meta = document.createElement("div");
+    meta.className = "meta";
+    var t = document.createElement("div"); t.className = "t"; t.textContent = state.fileName;
+    var d = document.createElement("div"); d.className = "d"; d.textContent = "menyiapkan…";
+    meta.appendChild(t); meta.appendChild(d);
+
+    var st = document.createElement("span"); st.className = "st";
+    var dot = document.createElement("span"); dot.className = "dot";
+    st.appendChild(dot);
+    st.appendChild(document.createTextNode("memproses"));
+
+    card.appendChild(page); card.appendChild(meta); card.appendChild(st);
+    els.cards.appendChild(card);
+    return { card: card, meta: d, st: st };
+  }
+
+  function updateCard(el, type, text){
+    el.st.className = "st " + type;
+    var dot = el.st.querySelector(".dot");
+    if(type === "ok" || type === "err"){ if(dot) dot.remove(); }
+    else { if(!dot){ var nd = document.createElement("span"); nd.className="dot"; el.st.prepend(nd); } }
+    el.st.lastChild.textContent = type === "ok" ? "OK" :
+      type === "err" ? "gagal" : text || "memproses";
+    el.meta.textContent = text || el.meta.textContent;
+  }
+
+  function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+
+  function processPage(p){
+    p.status = "loading";
+    el = cardEls[p.num];
+    updateCard(el, "load", "mode pengiriman…");
+    setTimeout(function(){ updateCard(el, "load", "di-raster & dikirim ke model…"); }, 1);
+
+    var savedError = null;
+
+    function attempt(attemptNo){
+      return callModel(p.jpeg).then(function(raw){
+        var parsed = extractJson(raw);
+        var recs = normalizeRecords(recordsFromJson(parsed), p.num);
+        p.records = recs; p.error = null; p.status = "ok";
+        return { attempts: attemptNo, records: recs, raw: raw };
+      }).catch(function(err){
+        savedError = err;
+        if(attemptNo < 2) return attempt(attemptNo + 1);
+        p.error = savedError; p.status = "err";
+        throw savedError;
+      });
+    }
+    return attempt(1);
+  }
+
+  var cardEls = {};
+
+  function buildExcel(){
+    var rows = [];
+    state.pages.forEach(function(p){
+      (p.records || []).forEach(function(r){ rows.push(r); });
+    });
+
+    var headers = [];
+    state.columns.forEach(function(c){ headers.push(c); });
+    // tambahan: key tak terduga dari model, lalu Page
+    var seen = {};
+    headers.forEach(function(h){ seen[String(h)] = true; });
+    rows.forEach(function(r){
+      Object.keys(r).forEach(function(k){
+        if(!seen[String(k)]){ seen[String(k)] = true; headers.push(k); }
+      });
+    });
+    if(!seen.Page){ headers.push("Page"); }
+
+    var ws = XLSX.utils.json_to_sheet(rows, { header: headers });
+    ws["!cols"] = headers.map(function(h){
+      return { wch: Math.min(34, Math.max(10, String(h).length + 3)) };
+    });
+    ws["!autofilter"] = { ref: ws["!ref"] };
+
+    var wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Output");
+
+    var base = (state.fileName || "output").replace(/\.pdf$/i, "");
+    var outName = base + "_output.xlsx";
+    XLSX.writeFile(wb, outName);
+  }
+
+  els.run.addEventListener("click", function(){
+    if(state.busy) return;
+    state.busy = true;
+    refreshRun();
+
+    state.columns = parseColumns();
+    state.rows    = [];
+    state.pages   = [];
+    cardEls       = {};
+    els.cards.innerHTML = "";
+    els.stack.hidden = false;
+    els.dl.classList.remove("show");
+    els.bar.style.width = "0%";
+    setProgress(0, 0, "Membaca dokumen…");
+    setStatus("Menyiapkan…");
+
+    pdfjsLib.getDocument({ data: state.fileBytes.slice(), useWorkerFetch: false })
+      .promise.then(function(doc){
+        state.numPages = doc.numPages;
+        els.fsub.textContent = (doc.numPages) + " halaman · siap diproses";
+        setStatus("Render & kirim " + doc.numPages + " halaman ke " + MODEL + "…");
+
+        // buat kartu + render semua halaman jadi JPEG dulu
+        var tasks = [];
+        for(var i = 1; i <= doc.numPages; i++){
+          var p = { num: i, jpeg: null, records: [], error: null, status: "queued" };
+          state.pages.push(p);
+          var el = makeCard(p);
+          cardEls[i] = el;
+          tasks.push(
+            renderPageToJpeg(doc, i).then(function(jpeg){
+              return function(pg){ pg.jpeg = jpeg; };
+            }(state.pages[i-1]))
+          );
+        }
+        return Promise.all(tasks).then(function(){ return doc; });
+      })
+      .then(function(){
+        // proses halaman berurutan
+        var i = 0;
+        var total = state.pages.length;
+        setProgress(0, total, "Halaman 0/" + total);
+
+        var chain = Promise.resolve();
+        state.pages.forEach(function(p){
+          chain = chain.then(function(){
+            setStatus("Halaman " + p.num + "/" + total + " diproses…");
+            setProgress(i, total, "Halaman " + p.num + "/" + total);
+            return processPage(p).then(function(result){
+              updateCard(cardEls[p.num], "ok", result.records.length);
+              if(result.records.length === 0){
+                updateCard(cardEls[p.num], "ok", "0 record");
+              }
+            }).catch(function(){
+              updateCard(cardEls[p.num], "err", "retry gagal");
+              addRetry(p);
+            }).then(function(){
+              i++;
+              setProgress(i, total, "Halaman " + i + "/" + total);
+              if(i < total){
+                return sleep(150);
+              }
+            });
+          });
+        });
+
+        return chain.then(function(){
+          var failed = state.pages.filter(function(p){ return p.status === "err"; }).length;
+          var recs = 0;
+          state.pages.forEach(function(p){ recs += (p.records || []).length; });
+          if(failed > 0){
+            setStatus("Selesai: " + recs + " baris (" + failed + " halaman gagal — klik 'Ulangi').", "err");
+          } else {
+            setStatus("Selesai: " + recs + " baris diekstrak dari " + total + " halaman.", "ok");
+          }
+          setProgress(total, total, "Halaman " + total + "/" + total);
+          els.dl.classList.add("show");
+        });
+      })
+      .catch(function(err){
+        setStatus("Gagal: " + (err && err.message ? err.message : err), "err");
+      })
+      .finally(function(){
+        state.busy = false;
+        refreshRun();
+      });
+  });
+
+  function addRetry(p){
+    var el = cardEls[p.num];
+    if(document.querySelector('[data-r="'+p.num+'"]')) return;
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "retry"; b.dataset.r = p.num;
+    b.textContent = "Ulangi";
+    b.disabled = state.busy;
+    b.addEventListener("click", function(){
+      b.disabled = true;
+      state.busy = true; refreshRun();
+      setStatus("Mengulang halaman " + p.num + "…");
+      updateCard(el, "load", "mode pengiriman…");
+      processPage(p).then(function(result){
+        updateCard(el, "ok", result.records.length);
+        b.remove();
+        var failed = state.pages.filter(function(q){ return q.status === "err"; }).length;
+        var recs = 0;
+        state.pages.forEach(function(q){ recs += (q.records || []).length; });
+        setStatus(failed ? recs + " baris · " + failed + " halaman masih gagal." : "Semua halaman selesai · " + recs + " baris.", failed ? "err" : "ok");
+        els.dl.classList.add("show");
+      }).catch(function(){
+        updateCard(el, "err", "retry gagal");
+        addRetry(p);
+      }).finally(function(){
+        state.busy = false; refreshRun();
+      });
+    });
+    b.addEventListener("click", function(){ setStatus(""); });
+    el.card.appendChild(b);
+  }
+
+  els.dl.addEventListener("click", buildExcel);
+
+  refreshRun();
+})();
+</script>
+</body>
+</html>
