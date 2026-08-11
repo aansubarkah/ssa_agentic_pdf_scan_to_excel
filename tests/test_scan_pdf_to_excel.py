@@ -240,7 +240,7 @@ def test_run_pipeline_continues_on_batch_error(tmp_path, monkeypatch):
         raise RuntimeError("batch failed")
     monkeypatch.setattr(m, "call_api", boom)
     monkeypatch.setattr(m, "render_pdf_to_jpegs", lambda *a, **k: [(1, "a"), (2, "b")])
-    result = m.run_pipeline("sk", "x.pdf", ["A"], str(tmp_path / "tmp"))
+    result = m.run_pipeline("sk", str(tmp_path / "x.pdf"), ["A"], str(tmp_path / "tmp"))
     assert len(result["errors"]) == 1
     assert "batch failed" in result["errors"][0]
 

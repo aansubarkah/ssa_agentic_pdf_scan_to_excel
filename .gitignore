@@ -2,3 +2,8 @@
 *.jpg
 *.png
 *.pptx
+
+__pycache__/
+*.pyc
+_scan_tmp/
+*_output.xlsx
