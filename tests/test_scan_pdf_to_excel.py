@@ -262,3 +262,30 @@ def test_create_desktop_shortcut_bat(tmp_path, monkeypatch):
 def test_app_class_exists():
     assert hasattr(m, "App")
     assert hasattr(m, "main")
+
+
+def test_end_to_end_with_fake_api(tmp_path, monkeypatch):
+    import pymupdf
+    pdf_path = tmp_path / "invoice.pdf"
+    doc = pymupdf.open()
+    for i in range(6):
+        p = doc.new_page()
+        p.insert_text((72, 72), f"row {i}")
+    doc.save(str(pdf_path))
+    doc.close()
+
+    calls = {"n": 0}
+
+    def fake_call(api_key, batch, columns):
+        calls["n"] += 1
+        return [{"Page": p, "Tanggal": f"2024-01-{p:02d}", "Jumlah": str(p * 10)} for p, _ in batch]
+
+    monkeypatch.setattr(m, "call_api", fake_call)
+    result = m.run_pipeline("sk", str(pdf_path), ["Tanggal", "Jumlah"], str(tmp_path / "tmp"))
+    assert calls["n"] == 2  # 6 pages / batch 5 -> 2 requests
+    assert result["row_count"] == 6
+    assert result["errors"] == []
+    wb = openpyxl.load_workbook(result["output_path"])
+    ws = wb["Output"]
+    assert [c.value for c in ws[1]] == ["Page", "Tanggal", "Jumlah"]
+    assert ws.max_row == 7
