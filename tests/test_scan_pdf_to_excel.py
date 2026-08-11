@@ -206,3 +206,38 @@ def test_write_excel_headers_and_rows(tmp_path):
     assert ws.cell(row=2, column=3).value == "100"
     assert ws.cell(row=3, column=2).value == "02/04"
     assert ws.cell(row=3, column=4).value is None
+
+
+def test_run_pipeline(tmp_path, monkeypatch):
+    import pymupdf
+    pdf_path = tmp_path / "scan.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 72), "hello")
+    doc.save(str(pdf_path))
+    doc.close()
+
+    fake_records = [{"Page": 1, "Jumlah": "99"}]
+    monkeypatch.setattr(m, "render_pdf_to_jpegs", lambda *a, **k: [(1, "x.jpg")])
+    monkeypatch.setattr(m, "make_batches", lambda items, size=5: [items])
+    monkeypatch.setattr(m, "call_api", lambda *a, **k: fake_records)
+    events = []
+    result = m.run_pipeline(
+        "sk", str(pdf_path), ["Jumlah"], str(tmp_path / "tmp"),
+        on_progress=lambda msg, f: events.append((msg, f)),
+    )
+    assert result["row_count"] == 1
+    assert result["errors"] == []
+    assert os.path.exists(result["output_path"])
+    assert result["output_path"] == str(tmp_path / "scan_output.xlsx")
+    assert events and events[-1][1] == 1.0
+
+
+def test_run_pipeline_continues_on_batch_error(tmp_path, monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("batch failed")
+    monkeypatch.setattr(m, "call_api", boom)
+    monkeypatch.setattr(m, "render_pdf_to_jpegs", lambda *a, **k: [(1, "a"), (2, "b")])
+    result = m.run_pipeline("sk", "x.pdf", ["A"], str(tmp_path / "tmp"))
+    assert len(result["errors"]) == 1
+    assert "batch failed" in result["errors"][0]

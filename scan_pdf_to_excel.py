@@ -164,3 +164,43 @@ def write_excel(records, columns, output_path):
         row = [rec.get(h, "") for h in headers]
         ws.append(row)
     wb.save(output_path)
+
+
+def run_pipeline(api_key, pdf_path, columns, tmp_dir, on_progress=None):
+    if not api_key.strip():
+        raise ValueError("API key kosong. Masukkan API key OpenCode Go terlebih dahulu.")
+    if not columns:
+        raise ValueError("Daftar kolom kosong. Tulis minimal satu kolom.")
+    pdf_dir = os.path.dirname(os.path.abspath(pdf_path))
+    stem = os.path.splitext(os.path.basename(pdf_path))[0]
+    output_path = os.path.join(pdf_dir, f"{stem}_output.xlsx")
+
+    pages = render_pdf_to_jpegs(pdf_path, tmp_dir)
+    total = len(pages)
+    if on_progress:
+        on_progress(f"PDF berisi {total} halaman. Memulai proses...", 0.05)
+
+    batches = make_batches(pages, BATCH_SIZE)
+    all_records = []
+    errors = []
+    for i, batch in enumerate(batches, start=1):
+        start_page = batch[0][0]
+        end_page = batch[-1][0]
+        try:
+            records = call_api(api_key, batch, columns)
+            all_records.extend(records)
+        except Exception as exc:
+            errors.append(f"Halaman {start_page}-{end_page}: {exc}")
+        if on_progress:
+            frac = 0.1 + (0.85 * (i / len(batches)))
+            on_progress(f"Mengirim halaman {start_page}-{end_page} / {total} (batch {i}/{len(batches)})...", frac)
+
+    write_excel(all_records, columns, output_path)
+    if on_progress:
+        on_progress("File Excel selesai dibuat.", 1.0)
+    return {
+        "output_path": output_path,
+        "row_count": len(all_records),
+        "errors": errors,
+        "batch_count": len(batches),
+    }
