@@ -28,3 +28,23 @@ def test_ensure_pymupdf_installed():
     m.ensure_pymupdf()
     import pymupdf
     assert hasattr(pymupdf, "open")
+
+
+def test_render_pdf_to_jpegs(tmp_path, monkeypatch):
+    monkeypatch.setattr(m, "ensure_pymupdf", lambda: None)
+    import pymupdf
+    pdf_path = tmp_path / "sample.pdf"
+    doc = pymupdf.open()
+    for i in range(3):
+        page = doc.new_page()
+        page.insert_text((72, 72), f"Page {i+1}")
+    doc.save(str(pdf_path))
+    doc.close()
+
+    jpegs = m.render_pdf_to_jpegs(str(pdf_path), str(tmp_path / "img"))
+    assert len(jpegs) == 3
+    assert [p for p, _ in jpegs] == [1, 2, 3]
+    for _, path in jpegs:
+        assert os.path.exists(path)
+        assert path.endswith(".jpg")
+    assert os.path.basename(jpegs[0][1]) == "page_0001.jpg"

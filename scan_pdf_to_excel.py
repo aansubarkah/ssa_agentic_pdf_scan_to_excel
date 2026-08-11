@@ -39,3 +39,17 @@ def ensure_pymupdf():
         subprocess.check_call(
             [sys.executable, "-m", "pip", "install", "pymupdf"]
         )
+
+
+def render_pdf_to_jpegs(pdf_path, tmp_dir, dpi=DPI):
+    import pymupdf
+    os.makedirs(tmp_dir, exist_ok=True)
+    doc = pymupdf.open(pdf_path)
+    results = []
+    for i, page in enumerate(doc, start=1):
+        pix = page.get_pixmap(dpi=dpi)
+        out = os.path.join(tmp_dir, f"page_{i:04d}.jpg")
+        pix.save(out)
+        results.append((i, out))
+    doc.close()
+    return results
