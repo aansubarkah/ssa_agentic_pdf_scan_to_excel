@@ -2,6 +2,8 @@ import os
 import base64
 import pytest
 
+import openpyxl
+
 import scan_pdf_to_excel as m
 
 
@@ -186,3 +188,21 @@ def test_call_api_retry_on_bad_json(monkeypatch, tmp_path):
     records = m.call_api("sk", [(1, str(img))], ["X"])
     assert len(calls) == 2
     assert records == [{"Page": 1, "X": "ok"}]
+
+
+def test_write_excel_headers_and_rows(tmp_path):
+    records = [
+        {"Page": 1, "Tanggal": "01/04", "Jumlah": "100", "Bonus": "5"},
+        {"Page": 1, "Tanggal": "02/04", "Jumlah": "200"},
+    ]
+    out = str(tmp_path / "out.xlsx")
+    m.write_excel(records, ["Tanggal", "Jumlah"], out)
+    wb = openpyxl.load_workbook(out)
+    ws = wb["Output"]
+    headers = [c.value for c in ws[1]]
+    assert headers == ["Page", "Tanggal", "Jumlah", "Bonus"]
+    assert ws.max_row == 3
+    assert ws.cell(row=2, column=1).value == 1
+    assert ws.cell(row=2, column=3).value == "100"
+    assert ws.cell(row=3, column=2).value == "02/04"
+    assert ws.cell(row=3, column=4).value is None

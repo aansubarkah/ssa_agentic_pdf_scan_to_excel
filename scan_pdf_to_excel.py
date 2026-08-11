@@ -147,3 +147,20 @@ def call_api(api_key, batch, columns):
             if attempt == 1:
                 raise
     raise ValueError("LLM response was not valid JSON")
+
+
+def write_excel(records, columns, output_path):
+    extra = []
+    for rec in records:
+        for key in rec:
+            if key not in columns and key != "Page" and key not in extra:
+                extra.append(key)
+    headers = ["Page"] + [c for c in columns if c != "Page"] + extra
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Output"
+    ws.append(headers)
+    for rec in records:
+        row = [rec.get(h, "") for h in headers]
+        ws.append(row)
+    wb.save(output_path)
